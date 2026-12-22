@@ -1,0 +1,10 @@
+Yaman TV 0.3.0
+2026-12-22
+
+- الحزمة: pp.ua.yamanclean
+- الإصدار: 0.3.0
+- رقم البناء (versionCode): 12
+- الحجم: 7714699 بايت
+- SHA-256 للأصل APK: b60fbee9b27c6e08e12b4bfb23bf8bb8cd4cec69a2b8f89813a0dc53dbab6ae0
+- MD5 للأصل APK: 2f19174d4b915d6303490b0799b64a5e
+- SHA-256 لشهادة التوقيع: 8597d7ba865671309240d1ed1400e8f33e494006b7c59439e8a77cba57ab5ceb

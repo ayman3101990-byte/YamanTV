@@ -1,0 +1,62 @@
+name: Build Yaman TV 0.3.0
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/build-yamantv-030.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch YamanTV source
+        run: |
+          set -e
+          curl -sSL "https://github.com/aymana1993-dev/YamanTV/archive/refs/heads/main.tar.gz" -o repo.tar.gz
+          mkdir -p yamantv && tar xzf repo.tar.gz -C yamantv --strip-components=1
+          cd yamantv
+          if [ -f source-0.3.0.tar.gz ]; then tar xzf source-0.3.0.tar.gz; fi
+          grep -n "versionCode\|versionName" build.gradle
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Android SDK
+        run: |
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Keystore
+        run: |
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$GITHUB_WORKSPACE/yaman.keystore"
+          printf '%s' "${{ secrets.KEYSTORE_PASSWORD }}" > "$GITHUB_WORKSPACE/pass.txt"
+      - name: Assemble release
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          YTV_KEYSTORE: ${{ github.workspace }}/yaman.keystore
+          YTV_PASS_FILE: ${{ github.workspace }}/pass.txt
+        run: |
+          cd yamantv
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace || (echo "=== retry with system gradle 8.13 ==="; gradle --version; gradle assembleRelease --no-daemon --stacktrace)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yaman-tv-030-apk
+          path: yamantv/build/outputs/apk/release/*.apk
+      - name: Save the version folder in the repo
+        run: |
+          set -e
+          APK=$(ls yamantv/build/outputs/apk/release/*.apk | head -1)
+          mkdir -p versions/yamantv-0.3.0
+          cp "$APK" versions/yamantv-0.3.0/YamanTV-0.3.0.apk
+          tar czf versions/yamantv-0.3.0/YamanTV-0.3.0-source.tar.gz -C yamantv/build-output-src . 2>/dev/null || true
+          SIZE=$(stat -c%s "$APK")
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          MD5=$(md5sum "$APK" | cut -d' ' -f1)
+          CERT=$(/usr/local/lib/android/sdk/build-tools/35.0.0/apksigner verify --print-certs "$APK" 2>/dev/null | grep -i "SHA-256" | head -1 | sed 's/.*: //' || true)
+          { echo "Yaman TV 0.3.0"; echo "$(date -u +%Y-%m-%d)"; echo "";
+            echo "- الحزمة: pp.ua.yamanclean"; echo "- الإصدار: 0.3.0"; echo "- رقم البناء (versionCode): 12";
+            echo "- الحجم: $SIZE بايت"; echo "- SHA-256 للأصل APK: $SHA"; echo "- MD5 للأصل APK: $MD5";
+            echo "- SHA-256 لشهادة التوقيع: $CERT"; } > versions/yamantv-0.3.0/YamanTV-0.3.0-verification.txt
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && (git diff --cached --quiet || (git commit -m "Yaman TV 0.3.0: unified catalog (1029 channels), 3-way filters, ClearKey, signed trial APK" && git push))
